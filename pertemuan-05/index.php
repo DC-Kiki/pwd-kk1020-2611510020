@@ -21,17 +21,82 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 		$minat = [];
 	}
 
-	// Menyimpan semua data formulir ke dalam satu larik asosiatif di session.
-	$_SESSION["form_data"] = [
-		"nama"         => $nama,
-		"email"        => $email,
-		"semester"     => $semesterForm,
-		"tanggal"      => $tanggal,
-		"jenis_pesan"  => $jenisPesan,
-		"minat"        => $minat,
-		"prodi"        => $prodi,
-		"pesan"        => $pesan,
-	];
+	// Validasi sisi Peladen/Server (jangan hanya mengandalkan validasi JavaScript).
+	$galat = [];
+	$prodiValid = ["SI", "TI"];
+	$jenisValid = ["pertanyaan", "saran"];
+	$minatValid = ["HTML", "CSS"];
+
+	if (mb_strlen($nama) < 3 || mb_strlen($nama) > 50) {
+		$galat[] = "Nama harus 3-50 karakter.";
+	}
+	if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+		$galat[] = "Format email tidak valid.";
+	}
+	if (!ctype_digit($semesterForm) || (int) $semesterForm < 1 || (int) $semesterForm > 14) {
+		$galat[] = "Semester harus berupa angka 1-14.";
+	}
+	$objTanggal = DateTime::createFromFormat("Y-m-d", $tanggal);
+	if (!$objTanggal || $objTanggal->format("Y-m-d") !== $tanggal) {
+		$galat[] = "Tanggal kunjungan tidak valid.";
+	}
+	if (!in_array($jenisPesan, $jenisValid, true)) {
+		$galat[] = "Jenis pesan wajib dipilih.";
+	}
+	if (count(array_diff($minat, $minatValid)) > 0) {
+		$galat[] = "Topik yang diminati tidak valid.";
+	}
+	if (!in_array($prodi, $prodiValid, true)) {
+		$galat[] = "Program studi wajib dipilih.";
+	}
+	if ($pesan === "" || mb_strlen($pesan) > 300) {
+		$galat[] = "Pesan wajib diisi (maksimal 300 karakter).";
+	}
+
+	if (count($galat) > 0) {
+		// Flash message: validasi gagal.
+		$_SESSION["flash_type"] = "error";
+		$_SESSION["flash_message"] = implode(" ", $galat);
+	} else {
+		// Checkbox disimpan sebagai teks, mis. "HTML, CSS".
+		$minatTeks = implode(", ", $minat);
+		$semesterInt = (int) $semesterForm;
+
+		// Insert memakai prepared statement agar aman dari SQL Injection.
+		$sqlInsert = "INSERT INTO tbl_kontak_2611510020
+			(nama, email, semester, tanggal, jenis_pesan, minat, prodi, pesan)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+		$stmt = mysqli_prepare($koneksi, $sqlInsert);
+
+		if ($stmt === false) {
+			error_log("Prepare INSERT gagal: " . mysqli_error($koneksi));
+			$_SESSION["flash_type"] = "error";
+			$_SESSION["flash_message"] = "Terjadi kesalahan pada sistem. Data gagal disimpan.";
+		} else {
+			mysqli_stmt_bind_param(
+				$stmt,
+				"ssisssss",
+				$nama,
+				$email,
+				$semesterInt,
+				$tanggal,
+				$jenisPesan,
+				$minatTeks,
+				$prodi,
+				$pesan
+			);
+
+			if (mysqli_stmt_execute($stmt)) {
+				$_SESSION["flash_type"] = "success";
+				$_SESSION["flash_message"] = "Terima kasih, pesan Anda berhasil disimpan.";
+			} else {
+				error_log("Eksekusi INSERT gagal: " . mysqli_stmt_error($stmt));
+				$_SESSION["flash_type"] = "error";
+				$_SESSION["flash_message"] = "Data gagal disimpan ke basis data.";
+			}
+			mysqli_stmt_close($stmt);
+		}
+	}
 
 	// PRG: mengarahkan kembali ke halaman sebelum menghasilkan keluaran HTML.
 	header("Location: index.php#contact");
@@ -228,6 +293,20 @@ if ($hasil === false || !$hasil) {
 			</p>
 
 			<form id="contactForm" class="js-contact-form" data-validation="contact" action="index.php" method="post" novalidate>
+
+				<?php
+
+				// Tampilkan hasil Flash Message, lalu hapus agar tidak muncul lagi saat refresh.
+				if (isset($_SESSION["flash_message"])) {
+					$kelasFlash = ($_SESSION["flash_type"] ?? "") === "success"
+						? "form-feedback-success"
+						: "form-feedback-error";
+					echo '<p class="' . $kelasFlash . '" role="alert">'
+						. bersihkan($_SESSION["flash_message"]) . '</p>';
+					unset($_SESSION["flash_message"], $_SESSION["flash_type"]);
+				}
+				?>
+
 				<div class="form-group">
 					<label for="nama">Nama Lengkap</label><br />
 					<input class="input-form" type="text" id="nama" name="nama" placeholder="Masukkan nama lengkap" minlength="3" maxlength="50" required />

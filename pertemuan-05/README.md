@@ -2,6 +2,8 @@
 
 Repositori Pemrograman Web Dasar milik Rizqi Glory Perkasa
 
-Pertemuan ke-4
+Pertemuan ke-5
 
 1.  Menyalin file pada Pertemuan-04 sebagai bahan dasar pengerjaan Pertemuan-05.
+2.  Membuat kode untuk Insert, Flash Message dan Menampilkan Flash Message.
+3.  Melakukan Uji Coba pada data menggunakan Form, berhasil dengan sukses atau tidak.
