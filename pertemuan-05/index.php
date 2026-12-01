@@ -81,6 +81,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 	if (count(array_diff($minat, $minatValid)) > 0) {
 		$galat[] = "Topik yang diminati tidak valid.";
 	}
+	if (count($minat) === 0) {
+		$galat[] = "Pilih minimal satu topik yang diminati.";
+	}
 	if (!in_array($prodi, $prodiValid, true)) {
 		$galat[] = "Program studi wajib dipilih.";
 	}
@@ -543,14 +546,14 @@ $olddataMinat = array_map("trim", explode(",", (string) $olddata["minat"]));
 						}
 						?>
 						<article class="submission-result" aria-live="polite">
-							<h3>Data Formulir yang Dikirim (<?= $nomor + 1; ?>)</h3>
+							<h3>Data Formulir yang Dikirim - Bagian <?= $nomor + 1; ?></h3>
 
 							<!-- Ubah dan Hapus -->
 							<div class="aksi-data">
 								<a class="tombol-ubah" href="index.php?edit=<?= (int) $kontak["id"]; ?>#contact">Ubah</a>
 
 								<form class="form-hapus" action="index.php" method="post"
-									onsubmit="return confirm('Yakin ingin menghapus data ini?');">
+									data-nama="<?= bersihkan($kontak["nama"]); ?>">
 									<input type="hidden" name="aksi" value="hapus" />
 									<input type="hidden" name="id" value="<?= (int) $kontak["id"]; ?>" />
 									<button class="tombol-hapus" type="submit">Hapus</button>
@@ -590,6 +593,17 @@ $olddataMinat = array_map("trim", explode(",", (string) $olddata["minat"]));
 	<footer>
 		<p>&copy; <?= date("Y"); ?> <?= bersihkan($namaMahasiswa); ?> [<?= bersihkan($nim); ?>]</p>
 	</footer>
+
+	<dialog id="dialogHapus" class="dialog-hapus" aria-labelledby="judulHapus">
+		<div class="dialog-ikon" aria-hidden="true">!</div>
+		<h2 id="judulHapus">Hapus data ini?</h2>
+		<p>Data atas nama <strong id="namaHapus"></strong> akan dihapus permanen dan tidak dapat dikembalikan.</p>
+		<div class="dialog-aksi">
+			<button type="button" class="dialog-batal" id="batalHapus">Batal</button>
+			<button type="button" class="dialog-yakin" id="yakinHapus">Ya, Hapus</button>
+		</div>
+	</dialog>
+
 	<script src="script.js"></script>
 </body>
 

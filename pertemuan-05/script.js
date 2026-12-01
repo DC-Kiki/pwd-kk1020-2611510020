@@ -126,3 +126,38 @@ contactForms.forEach((contactForm) => {
     }
   });
 });
+
+// Dialog konfirmasi hapus (menggantikan confirm() bawaan peramban).
+(function () {
+  const dialog = document.getElementById("dialogHapus");
+  if (!dialog || typeof dialog.showModal !== "function") return;
+
+  const namaHapus = document.getElementById("namaHapus");
+  const tombolBatal = document.getElementById("batalHapus");
+  const tombolYakin = document.getElementById("yakinHapus");
+  let formTerpilih = null;
+
+  document.querySelectorAll(".form-hapus").forEach(function (form) {
+    form.addEventListener("submit", function (event) {
+      event.preventDefault(); // tahan dulu, minta konfirmasi
+      formTerpilih = form;
+      namaHapus.textContent = form.dataset.nama || "ini";
+      dialog.showModal();
+      tombolBatal.focus();
+    });
+  });
+
+  tombolBatal.addEventListener("click", function () {
+    dialog.close();
+    formTerpilih = null;
+  });
+
+  tombolYakin.addEventListener("click", function () {
+    if (formTerpilih) formTerpilih.submit();
+  });
+
+  // Klik area gelap di luar kotak = batal.
+  dialog.addEventListener("click", function (event) {
+    if (event.target === dialog) dialog.close();
+  });
+})();

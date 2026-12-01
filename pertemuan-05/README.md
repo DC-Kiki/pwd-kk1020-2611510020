@@ -11,3 +11,6 @@ Pertemuan ke-5
 5.  Menambahkan CSS pada Link Ubah dan Tombol Hapus serta melakukan uji coba, hasilnya Berhasil.
 6.  Mengubah Kode "Data Formulir yang dikirim" semula <p> menjadi <dl>,<dt>,<dd>.
 7.  Menerapkan CSS pada "Data Formulir yang dikirim" agar tampilannya rapi.
+8.  Mengubah Fungsi Confirm jika ingin Hapus data yang semula "onsubmit="..."" menjadi <dialog>.
+9.  Menerapkan CSS pada <dialog> Konfirmasi Hapus Data serta Logika JS-nya.
+10. Merevisi sedikit kode pada "index.php".
