@@ -557,30 +557,29 @@ $olddataMinat = array_map("trim", explode(",", (string) $olddata["minat"]));
 								</form>
 							</div>
 
-							<?php foreach ($labelMap as $key => $label): ?>
-								<p><strong><?= bersihkan($label); ?>:</strong> <?= bersihkan($kontak[$key]); ?></p>
-							<?php endforeach; ?>
+							<dl class="data-kontak">
+								<?php foreach ($labelMap as $key => $label): ?>
+									<dt><?= bersihkan($label); ?></dt>
+									<dd><?= bersihkan($kontak[$key]); ?></dd>
+								<?php endforeach; ?>
 
-							<?php
-							/*
-					$key untuk mendapatkan kunci larik.
-					$label untuk mendapatkan nilai larik.
-					$key untuk mengakses kolom pada baris hasil mysqli_fetch_assoc().
-				*/
-							?>
+								<dt>Topik yang Diminati</dt>
+								<dd>
+									<?php if (count($daftarMinat) > 0): ?>
+										<ul>
+											<?php foreach ($daftarMinat as $topik): ?>
+												<li><?= bersihkan($topik); ?></li>
+											<?php endforeach; ?>
+										</ul>
+									<?php else: ?>
+										Belum ada topik yang dipilih.
+									<?php endif; ?>
+								</dd>
 
-							<p><strong>Topik yang Diminati:</strong></p>
-							<?php if (count($daftarMinat) > 0): ?>
-								<ul>
-									<?php foreach ($daftarMinat as $topik): ?>
-										<li><?= bersihkan($topik); ?></li>
-									<?php endforeach; ?>
-								</ul>
-							<?php else: ?>
-								<p>Belum ada topik yang dipilih.</p>
-							<?php endif; ?>
+								<dt>Pesan</dt>
+								<dd><?= nl2br(bersihkan($kontak["pesan"])); ?></dd>
+							</dl>
 
-							<p><strong>Pesan:</strong> <?= nl2br(bersihkan($kontak["pesan"])); ?></p>
 						</article>
 					<?php endforeach; ?>
 				<?php endif; ?>

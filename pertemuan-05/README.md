@@ -9,3 +9,5 @@ Pertemuan ke-5
 3.  Melakukan Uji Coba pada data menggunakan Form, berhasil dengan sukses atau tidak.
 4.  Membuat tombol Ubah dan Hapus.
 5.  Menambahkan CSS pada Link Ubah dan Tombol Hapus serta melakukan uji coba, hasilnya Berhasil.
+6.  Mengubah Kode "Data Formulir yang dikirim" semula <p> menjadi <dl>,<dt>,<dd>.
+7.  Menerapkan CSS pada "Data Formulir yang dikirim" agar tampilannya rapi.
