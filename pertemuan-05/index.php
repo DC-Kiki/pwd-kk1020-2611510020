@@ -7,6 +7,41 @@ require_once("koneksi.php"); // P11: koneksi MySQLi yang dapat digunakan kembali
 
 // P9: Memproses data formulir dan menyimpannya ke dalam session.
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
+
+	// Proses HAPUS (DELETE) memakai POST + prepared statement.
+	if (($_POST["aksi"] ?? "") === "hapus") {
+		$idHapus = (int) ($_POST["id"] ?? 0);
+
+		if ($idHapus <= 0) {
+			$_SESSION["flash_type"] = "error";
+			$_SESSION["flash_message"] = "ID data tidak valid.";
+		} else {
+			$stmtHapus = mysqli_prepare($koneksi, "DELETE FROM tbl_kontak_2611510020 WHERE id = ?");
+
+			if ($stmtHapus === false) {
+				error_log("Prepare DELETE gagal: " . mysqli_error($koneksi));
+				$_SESSION["flash_type"] = "error";
+				$_SESSION["flash_message"] = "Terjadi kesalahan pada sistem. Data gagal dihapus.";
+			} else {
+				mysqli_stmt_bind_param($stmtHapus, "i", $idHapus);
+
+				if (mysqli_stmt_execute($stmtHapus) && mysqli_stmt_affected_rows($stmtHapus) > 0) {
+					$_SESSION["flash_type"] = "success";
+					$_SESSION["flash_message"] = "Data berhasil dihapus.";
+				} else {
+					error_log("Eksekusi DELETE gagal: " . mysqli_stmt_error($stmtHapus));
+					$_SESSION["flash_type"] = "error";
+					$_SESSION["flash_message"] = "Data gagal dihapus atau sudah tidak ada.";
+				}
+				mysqli_stmt_close($stmtHapus);
+			}
+		}
+
+		// PRG
+		header("Location: index.php#contact");
+		exit;
+	}
+
 	$nama = trim((string) ($_POST["nama"] ?? ""));
 	$email = trim((string) ($_POST["email"] ?? ""));
 	$semesterForm = trim((string) ($_POST["semester"] ?? ""));
@@ -53,53 +88,102 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 		$galat[] = "Pesan wajib diisi (maksimal 300 karakter).";
 	}
 
+	// Jika ada id tersembunyi dari form, berarti mode UBAH. Jika tidak, mode TAMBAH.
+	$idUbah = (int) ($_POST["id"] ?? 0);
+	$tujuan = "index.php#contact";
+
 	if (count($galat) > 0) {
 		// Flash message: validasi gagal.
 		$_SESSION["flash_type"] = "error";
 		$_SESSION["flash_message"] = implode(" ", $galat);
+
+		// Saat mengubah, kembalikan pengguna ke form ubah.
+		if ($idUbah > 0) {
+			$tujuan = "index.php?edit=" . $idUbah . "#contact";
+		}
 	} else {
 		// Checkbox disimpan sebagai teks, mis. "HTML, CSS".
 		$minatTeks = implode(", ", $minat);
 		$semesterInt = (int) $semesterForm;
 
-		// Insert memakai prepared statement agar aman dari SQL Injection.
-		$sqlInsert = "INSERT INTO tbl_kontak_2611510020
-			(nama, email, semester, tanggal, jenis_pesan, minat, prodi, pesan)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-		$stmt = mysqli_prepare($koneksi, $sqlInsert);
+		if ($idUbah > 0) {
+			// UPDATE
+			$sqlUbah = "UPDATE tbl_kontak_2611510020
+				SET nama = ?, email = ?, semester = ?, tanggal = ?, jenis_pesan = ?, minat = ?, prodi = ?, pesan = ?
+				WHERE id = ?";
+			$stmt = mysqli_prepare($koneksi, $sqlUbah);
 
-		if ($stmt === false) {
-			error_log("Prepare INSERT gagal: " . mysqli_error($koneksi));
-			$_SESSION["flash_type"] = "error";
-			$_SESSION["flash_message"] = "Terjadi kesalahan pada sistem. Data gagal disimpan.";
-		} else {
-			mysqli_stmt_bind_param(
-				$stmt,
-				"ssisssss",
-				$nama,
-				$email,
-				$semesterInt,
-				$tanggal,
-				$jenisPesan,
-				$minatTeks,
-				$prodi,
-				$pesan
-			);
-
-			if (mysqli_stmt_execute($stmt)) {
-				$_SESSION["flash_type"] = "success";
-				$_SESSION["flash_message"] = "Terima kasih, pesan Anda berhasil disimpan.";
-			} else {
-				error_log("Eksekusi INSERT gagal: " . mysqli_stmt_error($stmt));
+			if ($stmt === false) {
+				error_log("Prepare UPDATE gagal: " . mysqli_error($koneksi));
 				$_SESSION["flash_type"] = "error";
-				$_SESSION["flash_message"] = "Data gagal disimpan ke basis data.";
+				$_SESSION["flash_message"] = "Terjadi kesalahan pada sistem. Data gagal diubah.";
+				$tujuan = "index.php?edit=" . $idUbah . "#contact";
+			} else {
+				mysqli_stmt_bind_param(
+					$stmt,
+					"ssisssssi",
+					$nama,
+					$email,
+					$semesterInt,
+					$tanggal,
+					$jenisPesan,
+					$minatTeks,
+					$prodi,
+					$pesan,
+					$idUbah
+				);
+
+				if (mysqli_stmt_execute($stmt)) {
+					$_SESSION["flash_type"] = "success";
+					$_SESSION["flash_message"] = "Data berhasil diubah.";
+				} else {
+					error_log("Eksekusi UPDATE gagal: " . mysqli_stmt_error($stmt));
+					$_SESSION["flash_type"] = "error";
+					$_SESSION["flash_message"] = "Data gagal diubah.";
+					$tujuan = "index.php?edit=" . $idUbah . "#contact";
+				}
+				mysqli_stmt_close($stmt);
 			}
-			mysqli_stmt_close($stmt);
+		} else {
+			// INSERT (kode kamu yang sebelumnya, tidak berubah)
+			$sqlInsert = "INSERT INTO tbl_kontak_2611510020
+				(nama, email, semester, tanggal, jenis_pesan, minat, prodi, pesan)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+			$stmt = mysqli_prepare($koneksi, $sqlInsert);
+
+			if ($stmt === false) {
+				error_log("Prepare INSERT gagal: " . mysqli_error($koneksi));
+				$_SESSION["flash_type"] = "error";
+				$_SESSION["flash_message"] = "Terjadi kesalahan pada sistem. Data gagal disimpan.";
+			} else {
+				mysqli_stmt_bind_param(
+					$stmt,
+					"ssisssss",
+					$nama,
+					$email,
+					$semesterInt,
+					$tanggal,
+					$jenisPesan,
+					$minatTeks,
+					$prodi,
+					$pesan
+				);
+
+				if (mysqli_stmt_execute($stmt)) {
+					$_SESSION["flash_type"] = "success";
+					$_SESSION["flash_message"] = "Terima kasih, pesan Anda berhasil disimpan.";
+				} else {
+					error_log("Eksekusi INSERT gagal: " . mysqli_stmt_error($stmt));
+					$_SESSION["flash_type"] = "error";
+					$_SESSION["flash_message"] = "Data gagal disimpan ke basis data.";
+				}
+				mysqli_stmt_close($stmt);
+			}
 		}
 	}
 
 	// PRG: mengarahkan kembali ke halaman sebelum menghasilkan keluaran HTML.
-	header("Location: index.php#contact");
+	header("Location: " . $tujuan);
 	exit;
 }
 
@@ -169,6 +253,52 @@ if ($hasil === false || !$hasil) {
 	}
 	mysqli_free_result($hasil);
 }
+
+// Mode UBAH: ambil satu baris berdasarkan ?edit=ID untuk mengisi ulang form.
+$olddata = [
+	"id"          => "",
+	"nama"        => "",
+	"email"       => "",
+	"semester"    => "",
+	"tanggal"     => "",
+	"jenis_pesan" => "",
+	"minat"       => "",
+	"prodi"       => "",
+	"pesan"       => "",
+];
+$modeEdit = false;
+
+if (isset($_GET["edit"])) {
+	$idEdit = (int) $_GET["edit"];
+
+	if ($idEdit > 0) {
+		$stmtEdit = mysqli_prepare(
+			$koneksi,
+			"SELECT id, nama, email, semester, tanggal, jenis_pesan, minat, prodi, pesan
+			 FROM tbl_kontak_2611510020 WHERE id = ?"
+		);
+
+		if ($stmtEdit !== false) {
+			mysqli_stmt_bind_param($stmtEdit, "i", $idEdit);
+			mysqli_stmt_execute($stmtEdit);
+			$hasilEdit = mysqli_stmt_get_result($stmtEdit);
+			$barisEdit = $hasilEdit ? mysqli_fetch_assoc($hasilEdit) : null;
+			mysqli_stmt_close($stmtEdit);
+
+			if ($barisEdit) {
+				$olddata = $barisEdit;
+				$modeEdit = true;
+			} else {
+				$_SESSION["flash_type"] = "error";
+				$_SESSION["flash_message"] = "Data yang akan diubah tidak ditemukan.";
+			}
+		}
+	}
+}
+
+// Kolom minat berupa teks "HTML, CSS" -> larik, untuk menandai checkbox.
+$olddataMinat = array_map("trim", explode(",", (string) $olddata["minat"]));
+
 ?>
 <!doctype html>
 <html lang="id">
@@ -295,7 +425,6 @@ if ($hasil === false || !$hasil) {
 			<form id="contactForm" class="js-contact-form" data-validation="contact" action="index.php" method="post" novalidate>
 
 				<?php
-
 				// Tampilkan hasil Flash Message, lalu hapus agar tidak muncul lagi saat refresh.
 				if (isset($_SESSION["flash_message"])) {
 					$kelasFlash = ($_SESSION["flash_type"] ?? "") === "success"
@@ -307,39 +436,51 @@ if ($hasil === false || !$hasil) {
 				}
 				?>
 
+				<?php if ($modeEdit): ?>
+					<input type="hidden" name="id" value="<?= (int) $olddata["id"]; ?>" />
+				<?php endif; ?>
+
 				<div class="form-group">
 					<label for="nama">Nama Lengkap</label><br />
-					<input class="input-form" type="text" id="nama" name="nama" placeholder="Masukkan nama lengkap" minlength="3" maxlength="50" required />
+					<input class="input-form" type="text" id="nama" name="nama" placeholder="Masukkan nama lengkap" minlength="3" maxlength="50" required
+						value="<?= bersihkan($olddata["nama"]); ?>" />
 				</div>
 
 				<div class="form-group">
 					<label for="email">Email</label><br />
-					<input class="input-form" type="email" id="email" name="email" placeholder="nama@email.com" required />
+					<input class="input-form" type="email" id="email" name="email" placeholder="nama@email.com" required
+						value="<?= bersihkan($olddata["email"]); ?>" />
 				</div>
 
 				<div class="form-group">
 					<label for="semester">Semester</label><br />
-					<input class="input-form" type="number" id="semester" name="semester" min="1" max="14" required />
+					<input class="input-form" type="number" id="semester" name="semester" min="1" max="14" required
+						value="<?= bersihkan($olddata["semester"]); ?>" />
 				</div>
 
 				<div class="form-group">
 					<label for="tanggal">Tanggal Kunjungan</label><br />
-					<input class="input-form" type="date" id="tanggal" name="tanggal" required />
+					<input class="input-form" type="date" id="tanggal" name="tanggal" required
+						value="<?= bersihkan($olddata["tanggal"]); ?>" />
 				</div>
 
 				<div class="form-group">
 					<p>Jenis Pesan</p>
-					<input type="radio" id="pertanyaan" name="jenis_pesan" value="pertanyaan" required />
+					<input type="radio" id="pertanyaan" name="jenis_pesan" value="pertanyaan" required
+						<?= $olddata["jenis_pesan"] === "pertanyaan" ? "checked" : ""; ?> />
 					<label for="pertanyaan">Pertanyaan</label>
-					<input type="radio" id="saran" name="jenis_pesan" value="saran" />
+					<input type="radio" id="saran" name="jenis_pesan" value="saran"
+						<?= $olddata["jenis_pesan"] === "saran" ? "checked" : ""; ?> />
 					<label for="saran">Saran</label>
 				</div>
 
 				<div class="form-group">
 					<p>Topik yang Diminati</p>
-					<input type="checkbox" id="minat-html" name="minat[]" value="HTML" />
+					<input type="checkbox" id="minat-html" name="minat[]" value="HTML"
+						<?= in_array("HTML", $olddataMinat, true) ? "checked" : ""; ?> />
 					<label for="minat-html">HTML</label>
-					<input type="checkbox" id="minat-css" name="minat[]" value="CSS" />
+					<input type="checkbox" id="minat-css" name="minat[]" value="CSS"
+						<?= in_array("CSS", $olddataMinat, true) ? "checked" : ""; ?> />
 					<label for="minat-css">CSS</label>
 				</div>
 
@@ -347,18 +488,22 @@ if ($hasil === false || !$hasil) {
 					<label for="prodi">Program Studi</label><br />
 					<select class="input-form" id="prodi" name="prodi" required>
 						<option value="">-- Pilih Program Studi --</option>
-						<option value="SI">Sistem Informasi</option>
-						<option value="TI">Teknik Informatika</option>
+						<option value="SI" <?= $olddata["prodi"] === "SI" ? "selected" : ""; ?>>Sistem Informasi</option>
+						<option value="TI" <?= $olddata["prodi"] === "TI" ? "selected" : ""; ?>>Teknik Informatika</option>
 					</select>
 				</div>
 
 				<div class="form-group">
 					<label for="pesan">Pesan</label><br />
-					<textarea class="input-form" id="pesan" name="pesan" maxlength="300" placeholder="Tulis pesan Anda" required></textarea>
+					<textarea class="input-form" id="pesan" name="pesan" maxlength="300" placeholder="Tulis pesan Anda" required><?= bersihkan($olddata["pesan"]); ?></textarea>
 				</div>
 
-				<button type="submit">Kirim</button>
-				<button type="reset">Batal</button>
+				<button type="submit"><?= $modeEdit ? "Simpan Perubahan" : "Kirim"; ?></button>
+				<?php if ($modeEdit): ?>
+					<a class="tombol-ubah" href="index.php#contact">Batal Ubah</a>
+				<?php else: ?>
+					<button type="reset">Batal</button>
+				<?php endif; ?>
 				<p class="form-feedback" data-form-feedback aria-live="polite"></p>
 			</form>
 
@@ -399,6 +544,18 @@ if ($hasil === false || !$hasil) {
 						?>
 						<article class="submission-result" aria-live="polite">
 							<h3>Data Formulir yang Dikirim (<?= $nomor + 1; ?>)</h3>
+
+							<!-- Ubah dan Hapus -->
+							<div class="aksi-data">
+								<a class="tombol-ubah" href="index.php?edit=<?= (int) $kontak["id"]; ?>#contact">Ubah</a>
+
+								<form class="form-hapus" action="index.php" method="post"
+									onsubmit="return confirm('Yakin ingin menghapus data ini?');">
+									<input type="hidden" name="aksi" value="hapus" />
+									<input type="hidden" name="id" value="<?= (int) $kontak["id"]; ?>" />
+									<button class="tombol-hapus" type="submit">Hapus</button>
+								</form>
+							</div>
 
 							<?php foreach ($labelMap as $key => $label): ?>
 								<p><strong><?= bersihkan($label); ?>:</strong> <?= bersihkan($kontak[$key]); ?></p>

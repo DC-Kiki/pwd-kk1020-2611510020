@@ -195,6 +195,57 @@ section {
   cursor: pointer;
 }
 
+/* Aksi Ubah dan Hapus pada setiap data */
+.aksi-data {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.form-hapus {
+  margin: 0;
+}
+
+.tombol-ubah,
+#contact .tombol-hapus {
+  display: inline-block;
+  font-family: Arial, sans-serif;
+  font-size: 14px;
+  font-weight: bold;
+  line-height: 1.2;
+  padding: 8px 14px;
+  margin: 0;
+  cursor: pointer;
+}
+
+/* Link Ubah */
+.tombol-ubah {
+  background-color: #ffffff;
+  color: #003366;
+  text-decoration: none;
+  border: 1px solid #003366;
+}
+
+.tombol-ubah:hover,
+.tombol-ubah:focus {
+  background-color: #003366;
+  color: #ffffff;
+}
+
+/* Tombol Hapus */
+#contact .tombol-hapus {
+  background-color: #c62828;
+  color: #ffffff;
+  border: 1px solid #c62828;
+}
+
+#contact .tombol-hapus:hover,
+#contact .tombol-hapus:focus {
+  background-color: #8e0000;
+  border-color: #8e0000;
+}
+
 /* Footer */
 footer {
   background-color: #003366;
