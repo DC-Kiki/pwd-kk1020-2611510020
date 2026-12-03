@@ -4,4 +4,6 @@ Repositori Pemrograman Web Dasar milik Rizqi Glory Perkasa
 
 Ujian Akhir Semester (UAS)
 
-1.
+1.  Membuat Database bernama "db_pwd_uas_2611510020" pada Heidi SQL.
+2.  Membuat Table pada Database bernama "tb_kontak_uas_2611510020" pada Heidi SQL.
+3.  Meng-Export Database "db_pwd_uas_2611510020" untuk menjadi dasar Qwen AI bekerja.
