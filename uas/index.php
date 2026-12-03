@@ -1,8 +1,12 @@
 <?php
 session_start();
 
-// P7: Memproses data formulir dan menyimpannya ke dalam session.
-if ($_SERVER["REQUEST_METHOD"] === "POST") {
+require_once("fungsi.php");
+require_once("koneksi.php"); // Koneksi MySQLi yang dapat digunakan kembali (dibutuhkan oleh Form Seminar).
+
+// P7: Form Kontak tetap berbasis session (sesuai materi P7), tidak disimpan ke basis data.
+// Penanda form_type membedakan formulir ini dari Form Seminar di bawah.
+if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["form_type"] ?? "") === "kontak") {
 	$nama = trim((string) ($_POST["nama"] ?? ""));
 	$email = trim((string) ($_POST["email"] ?? ""));
 	$semesterForm = trim((string) ($_POST["semester"] ?? ""));
@@ -32,22 +36,74 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 	exit;
 }
 
-// Proses data formulir Senimar
-if ($_SERVER["REQUEST_METHOD"] === "POST") {
+// P11-P12: Form Seminar disimpan ke basis data (bukan session), lewat prepared statement.
+if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["form_type"] ?? "") === "seminar") {
 	$mahasiswa = trim((string) ($_POST["mahasiswa"] ?? ""));
 	$nim = trim((string) ($_POST["nim"] ?? ""));
 	$studi = trim((string) ($_POST["studi"] ?? ""));
 	$pilihan = trim((string) ($_POST["pilihan"] ?? ""));
 	$alasan = trim((string) ($_POST["alasan"] ?? ""));
 
-	// Menyimpan setiap nilai formulir ke dalam session secara terpisah.
-	$_SESSION["mahasiswa"] = $mahasiswa;
-	$_SESSION["nim"] = $nim;
-	$_SESSION["studi"] = $studi;
-	$_SESSION["pilihan"] = $pilihan;
-	$_SESSION["alasan"] = $alasan;
+	// Validasi sisi peladen (jangan hanya mengandalkan validasi JavaScript).
+	$galatSeminar = [];
+	$studiValid = ["SI", "TI"];
+	$pilihanValid = ["AI", "WD", "CS", "DA"];
 
-	// PRG: mencegah pengiriman POST berulang ketika halaman dimuat ulang.
+	if (mb_strlen($mahasiswa) < 3 || mb_strlen($mahasiswa) > 50) {
+		$galatSeminar[] = "Nama peserta harus 3-50 karakter.";
+	}
+	if (!ctype_digit($nim) || mb_strlen($nim) < 5 || mb_strlen($nim) > 20) {
+		$galatSeminar[] = "NIM harus berupa angka yang valid.";
+	}
+	if (!in_array($studi, $studiValid, true)) {
+		$galatSeminar[] = "Program studi wajib dipilih.";
+	}
+	if (!in_array($pilihan, $pilihanValid, true)) {
+		$galatSeminar[] = "Pilihan seminar wajib dipilih.";
+	}
+	if ($alasan === "" || mb_strlen($alasan) > 300) {
+		$galatSeminar[] = "Alasan wajib diisi (maksimal 300 karakter).";
+	}
+
+	if (count($galatSeminar) > 0) {
+		// Flash message: validasi gagal.
+		$_SESSION["flash_type_seminar"] = "error";
+		$_SESSION["flash_message_seminar"] = implode(" ", $galatSeminar);
+	} else {
+		// Insert memakai prepared statement agar aman dari SQL Injection.
+		$sqlInsertSeminar = "INSERT INTO tb_kontak_uas_2611510020
+			(mahasiswa, nim, studi, pilihan, alasan)
+			VALUES (?, ?, ?, ?, ?)";
+		$stmtSeminar = mysqli_prepare($koneksi, $sqlInsertSeminar);
+
+		if ($stmtSeminar === false) {
+			error_log("Prepare INSERT seminar gagal: " . mysqli_error($koneksi));
+			$_SESSION["flash_type_seminar"] = "error";
+			$_SESSION["flash_message_seminar"] = "Terjadi kesalahan pada sistem. Data gagal disimpan.";
+		} else {
+			mysqli_stmt_bind_param(
+				$stmtSeminar,
+				"sssss",
+				$mahasiswa,
+				$nim,
+				$studi,
+				$pilihan,
+				$alasan
+			);
+
+			if (mysqli_stmt_execute($stmtSeminar)) {
+				$_SESSION["flash_type_seminar"] = "success";
+				$_SESSION["flash_message_seminar"] = "Pendaftaran seminar berhasil disimpan.";
+			} else {
+				error_log("Eksekusi INSERT seminar gagal: " . mysqli_stmt_error($stmtSeminar));
+				$_SESSION["flash_type_seminar"] = "error";
+				$_SESSION["flash_message_seminar"] = "Data gagal disimpan ke basis data.";
+			}
+			mysqli_stmt_close($stmtSeminar);
+		}
+	}
+
+	// PRG: mengarahkan kembali ke Form Pendaftaran Seminar Teknologi.
 	header("Location: index.php#seminar");
 	exit;
 }
@@ -94,6 +150,23 @@ switch ($programStudi) {
 		break;
 	default:
 		$fokusProgramStudi = "Belum ditentukan";
+}
+
+// P11: Operasi READ — mengambil data pendaftaran seminar dari basis data.
+$daftarSeminar = [];
+$galatReadSeminar = "";
+
+$sqlSeminar = "SELECT id, mahasiswa, nim, studi, pilihan, alasan FROM tb_kontak_uas_2611510020 ORDER BY id DESC";
+$hasilSeminar = mysqli_query($koneksi, $sqlSeminar);
+
+if ($hasilSeminar === false) {
+	error_log("Kueri SELECT seminar gagal: " . mysqli_error($koneksi));
+	$galatReadSeminar = "Data seminar gagal dibaca dari basis data.";
+} else {
+	while ($baris = mysqli_fetch_assoc($hasilSeminar)) {
+		$daftarSeminar[] = $baris;
+	}
+	mysqli_free_result($hasilSeminar);
 }
 ?>
 <!doctype html>
@@ -210,6 +283,7 @@ switch ($programStudi) {
 			</p>
 
 			<form id="contactForm" class="js-contact-form" data-validation="contact" action="index.php" method="post" novalidate>
+				<input type="hidden" name="form_type" value="kontak" />
 				<div class="form-group">
 					<label for="nama">Nama Lengkap</label><br />
 
@@ -311,6 +385,20 @@ switch ($programStudi) {
 			<p>Formulir Pendaftaran Seminar Teknologi</p>
 
 			<form id="seminarForm" class="js-seminar-form" data-validation="seminar" action="index.php" method="post" novalidate>
+				<input type="hidden" name="form_type" value="seminar" />
+
+				<?php
+				// Tampilkan hasil Flash Message, lalu hapus agar tidak muncul lagi saat refresh.
+				if (isset($_SESSION["flash_message_seminar"])) {
+					$kelasFlashSeminar = ($_SESSION["flash_type_seminar"] ?? "") === "success"
+						? "form-feedback-success"
+						: "form-feedback-error";
+					echo '<p class="' . $kelasFlashSeminar . '" role="alert">'
+						. bersihkan($_SESSION["flash_message_seminar"]) . '</p>';
+					unset($_SESSION["flash_message_seminar"], $_SESSION["flash_type_seminar"]);
+				}
+				?>
+
 				<div class="form-group">
 					<label for="mahasiswa">Nama Peserta</label><br />
 					<input
@@ -369,16 +457,35 @@ switch ($programStudi) {
 				<p class="form-feedback" data-form-feedback aria-live="polite"></p>
 			</form>
 
-			<?php if (isset($_SESSION["mahasiswa"])): ?>
-				<article id="hasilSeminar" class="submission-result" aria-live="polite">
-					<h3>Data Formulir yang Dikirim</h3>
-					<p><strong>Nama Mahasiswa:</strong> <?= htmlspecialchars($_SESSION["mahasiswa"] ?? "", ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>NIM Mahasiswa:</strong> <?= htmlspecialchars($_SESSION["nim"] ?? "", ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>Program Studi:</strong> <?= htmlspecialchars($_SESSION["studi"] ?? "", ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>Pilihan Seminar:</strong> <?= htmlspecialchars($_SESSION["pilihan"] ?? "", ENT_QUOTES, "UTF-8") ?></p>
-					<p><strong>Alasan mengikuti Seminar:</strong> <?= nl2br(htmlspecialchars($_SESSION["alasan"] ?? "", ENT_QUOTES, "UTF-8")) ?></p>
-				</article>
-			<?php endif; ?>
+			<!-- P11: Penyajian data hasil SELECT (operasi READ) pendaftaran seminar. -->
+			<div id="hasilSeminar">
+				<?php if ($galatReadSeminar !== ""): ?>
+					<p class="form-feedback-error"><?= bersihkan($galatReadSeminar); ?></p>
+				<?php elseif (count($daftarSeminar) === 0): ?>
+					<p>Belum ada data pendaftaran seminar pada basis data.</p>
+				<?php else: ?>
+					<?php
+					// Larik asosiatif untuk menghubungkan nama kolom dengan label.
+					$labelMapSeminar = [
+						"mahasiswa" => "Nama Mahasiswa",
+						"nim"       => "NIM Mahasiswa",
+						"studi"     => "Program Studi",
+						"pilihan"   => "Pilihan Seminar",
+					];
+					?>
+					<?php foreach ($daftarSeminar as $nomor => $seminar): ?>
+						<article class="submission-result" aria-live="polite">
+							<h3>Data Pendaftaran Seminar yang Dikirim (<?= $nomor + 1; ?>)</h3>
+
+							<?php foreach ($labelMapSeminar as $key => $label): ?>
+								<p><strong><?= bersihkan($label); ?>:</strong> <?= bersihkan($seminar[$key]); ?></p>
+							<?php endforeach; ?>
+
+							<p><strong>Alasan mengikuti Seminar:</strong> <?= nl2br(bersihkan($seminar["alasan"])); ?></p>
+						</article>
+					<?php endforeach; ?>
+				<?php endif; ?>
+			</div>
 
 		</section>
 
