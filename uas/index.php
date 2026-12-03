@@ -36,6 +36,40 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["form_type"] ?? "") === "ko
 	exit;
 }
 
+// Proses HAPUS (DELETE) data Seminar memakai POST + prepared statement.
+if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["aksi"] ?? "") === "hapus_seminar") {
+	$idHapusSeminar = (int) ($_POST["id"] ?? 0);
+
+	if ($idHapusSeminar <= 0) {
+		$_SESSION["flash_type_seminar"] = "error";
+		$_SESSION["flash_message_seminar"] = "ID data tidak valid.";
+	} else {
+		$stmtHapusSeminar = mysqli_prepare($koneksi, "DELETE FROM tb_kontak_uas_2611510020 WHERE id = ?");
+
+		if ($stmtHapusSeminar === false) {
+			error_log("Prepare DELETE seminar gagal: " . mysqli_error($koneksi));
+			$_SESSION["flash_type_seminar"] = "error";
+			$_SESSION["flash_message_seminar"] = "Terjadi kesalahan pada sistem. Data gagal dihapus.";
+		} else {
+			mysqli_stmt_bind_param($stmtHapusSeminar, "i", $idHapusSeminar);
+
+			if (mysqli_stmt_execute($stmtHapusSeminar) && mysqli_stmt_affected_rows($stmtHapusSeminar) > 0) {
+				$_SESSION["flash_type_seminar"] = "success";
+				$_SESSION["flash_message_seminar"] = "Data pendaftaran seminar berhasil dihapus.";
+			} else {
+				error_log("Eksekusi DELETE seminar gagal: " . mysqli_stmt_error($stmtHapusSeminar));
+				$_SESSION["flash_type_seminar"] = "error";
+				$_SESSION["flash_message_seminar"] = "Data gagal dihapus atau sudah tidak ada.";
+			}
+			mysqli_stmt_close($stmtHapusSeminar);
+		}
+	}
+
+	// PRG
+	header("Location: index.php#seminar");
+	exit;
+}
+
 // P11-P12: Form Seminar disimpan ke basis data (bukan session), lewat prepared statement.
 if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["form_type"] ?? "") === "seminar") {
 	$mahasiswa = trim((string) ($_POST["mahasiswa"] ?? ""));
@@ -65,12 +99,56 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["form_type"] ?? "") === "se
 		$galatSeminar[] = "Alasan wajib diisi (maksimal 300 karakter).";
 	}
 
+	// Jika ada id tersembunyi dari form, berarti mode UBAH. Jika tidak, mode TAMBAH.
+	$idUbahSeminar = (int) ($_POST["id"] ?? 0);
+	$tujuanSeminar = "index.php#seminar";
+
 	if (count($galatSeminar) > 0) {
 		// Flash message: validasi gagal.
 		$_SESSION["flash_type_seminar"] = "error";
 		$_SESSION["flash_message_seminar"] = implode(" ", $galatSeminar);
+
+		// Saat mengubah, kembalikan pengguna ke form ubah.
+		if ($idUbahSeminar > 0) {
+			$tujuanSeminar = "index.php?edit_seminar=" . $idUbahSeminar . "#seminar";
+		}
+	} elseif ($idUbahSeminar > 0) {
+		// UPDATE
+		$sqlUbahSeminar = "UPDATE tb_kontak_uas_2611510020
+			SET mahasiswa = ?, nim = ?, studi = ?, pilihan = ?, alasan = ?
+			WHERE id = ?";
+		$stmtSeminar = mysqli_prepare($koneksi, $sqlUbahSeminar);
+
+		if ($stmtSeminar === false) {
+			error_log("Prepare UPDATE seminar gagal: " . mysqli_error($koneksi));
+			$_SESSION["flash_type_seminar"] = "error";
+			$_SESSION["flash_message_seminar"] = "Terjadi kesalahan pada sistem. Data gagal diubah.";
+			$tujuanSeminar = "index.php?edit_seminar=" . $idUbahSeminar . "#seminar";
+		} else {
+			mysqli_stmt_bind_param(
+				$stmtSeminar,
+				"sssssi",
+				$mahasiswa,
+				$nim,
+				$studi,
+				$pilihan,
+				$alasan,
+				$idUbahSeminar
+			);
+
+			if (mysqli_stmt_execute($stmtSeminar)) {
+				$_SESSION["flash_type_seminar"] = "success";
+				$_SESSION["flash_message_seminar"] = "Data pendaftaran seminar berhasil diubah.";
+			} else {
+				error_log("Eksekusi UPDATE seminar gagal: " . mysqli_stmt_error($stmtSeminar));
+				$_SESSION["flash_type_seminar"] = "error";
+				$_SESSION["flash_message_seminar"] = "Data gagal diubah.";
+				$tujuanSeminar = "index.php?edit_seminar=" . $idUbahSeminar . "#seminar";
+			}
+			mysqli_stmt_close($stmtSeminar);
+		}
 	} else {
-		// Insert memakai prepared statement agar aman dari SQL Injection.
+		// INSERT
 		$sqlInsertSeminar = "INSERT INTO tb_kontak_uas_2611510020
 			(mahasiswa, nim, studi, pilihan, alasan)
 			VALUES (?, ?, ?, ?, ?)";
@@ -103,8 +181,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["form_type"] ?? "") === "se
 		}
 	}
 
-	// PRG: mengarahkan kembali ke Form Pendaftaran Seminar Teknologi.
-	header("Location: index.php#seminar");
+	// PRG: mengarahkan kembali ke halaman sebelum menghasilkan keluaran HTML.
+	header("Location: " . $tujuanSeminar);
 	exit;
 }
 
@@ -167,6 +245,45 @@ if ($hasilSeminar === false) {
 		$daftarSeminar[] = $baris;
 	}
 	mysqli_free_result($hasilSeminar);
+}
+
+// Mode UBAH: ambil satu baris berdasarkan ?edit_seminar=ID untuk mengisi ulang form.
+$olddataSeminar = [
+	"id"        => "",
+	"mahasiswa" => "",
+	"nim"       => "",
+	"studi"     => "",
+	"pilihan"   => "",
+	"alasan"    => "",
+];
+$modeEditSeminar = false;
+
+if (isset($_GET["edit_seminar"])) {
+	$idEditSeminar = (int) $_GET["edit_seminar"];
+
+	if ($idEditSeminar > 0) {
+		$stmtEditSeminar = mysqli_prepare(
+			$koneksi,
+			"SELECT id, mahasiswa, nim, studi, pilihan, alasan
+			 FROM tb_kontak_uas_2611510020 WHERE id = ?"
+		);
+
+		if ($stmtEditSeminar !== false) {
+			mysqli_stmt_bind_param($stmtEditSeminar, "i", $idEditSeminar);
+			mysqli_stmt_execute($stmtEditSeminar);
+			$hasilEditSeminar = mysqli_stmt_get_result($stmtEditSeminar);
+			$barisEditSeminar = $hasilEditSeminar ? mysqli_fetch_assoc($hasilEditSeminar) : null;
+			mysqli_stmt_close($stmtEditSeminar);
+
+			if ($barisEditSeminar) {
+				$olddataSeminar = $barisEditSeminar;
+				$modeEditSeminar = true;
+			} else {
+				$_SESSION["flash_type_seminar"] = "error";
+				$_SESSION["flash_message_seminar"] = "Data yang akan diubah tidak ditemukan.";
+			}
+		}
+	}
 }
 ?>
 <!doctype html>
@@ -399,6 +516,10 @@ if ($hasilSeminar === false) {
 				}
 				?>
 
+				<?php if ($modeEditSeminar): ?>
+					<input type="hidden" name="id" value="<?= (int) $olddataSeminar["id"]; ?>" />
+				<?php endif; ?>
+
 				<div class="form-group">
 					<label for="mahasiswa">Nama Peserta</label><br />
 					<input
@@ -409,13 +530,15 @@ if ($hasilSeminar === false) {
 						placeholder="Masukkan nama lengkap peserta"
 						minlength="3"
 						maxlength="50"
-						required />
+						required
+						value="<?= bersihkan($olddataSeminar["mahasiswa"]); ?>" />
 				</div>
 
 				<div class="form-group">
 					<label for="nim">NIM</label><br />
 
-					<input class="input-form" type="number" id="nim" name="nim" placeholder="Masukkan NIM peserta" required />
+					<input class="input-form" type="number" id="nim" name="nim" placeholder="Masukkan NIM peserta" required
+						value="<?= bersihkan($olddataSeminar["nim"]); ?>" />
 				</div>
 
 				<div class="form-group">
@@ -423,8 +546,8 @@ if ($hasilSeminar === false) {
 
 					<select class="input-form" id="studi" name="studi" required>
 						<option value="" disabled>-- Pilih Program Studi --</option>
-						<option value="SI">Sistem Informasi</option>
-						<option value="TI">Teknik Informatika</option>
+						<option value="SI" <?= $olddataSeminar["studi"] === "SI" ? "selected" : ""; ?>>Sistem Informasi</option>
+						<option value="TI" <?= $olddataSeminar["studi"] === "TI" ? "selected" : ""; ?>>Teknik Informatika</option>
 					</select>
 				</div>
 
@@ -433,10 +556,10 @@ if ($hasilSeminar === false) {
 
 					<select class="input-form" id="pilihan" name="pilihan" required>
 						<option value="" disabled>-- Pilih Seminar --</option>
-						<option value="AI">Artificial Intelligence (AI)</option>
-						<option value="WD">Web Development (WD)</option>
-						<option value="CS">Cyber Security (CS)</option>
-						<option value="DA">Data Analytics (DA)</option>
+						<option value="AI" <?= $olddataSeminar["pilihan"] === "AI" ? "selected" : ""; ?>>Artificial Intelligence (AI)</option>
+						<option value="WD" <?= $olddataSeminar["pilihan"] === "WD" ? "selected" : ""; ?>>Web Development (WD)</option>
+						<option value="CS" <?= $olddataSeminar["pilihan"] === "CS" ? "selected" : ""; ?>>Cyber Security (CS)</option>
+						<option value="DA" <?= $olddataSeminar["pilihan"] === "DA" ? "selected" : ""; ?>>Data Analytics (DA)</option>
 					</select>
 				</div>
 
@@ -449,11 +572,15 @@ if ($hasilSeminar === false) {
 						name="alasan"
 						maxlength="300"
 						placeholder="Tuliskan alasan Anda"
-						required></textarea>
+						required><?= bersihkan($olddataSeminar["alasan"]); ?></textarea>
 				</div>
 
-				<button type="submit">Kirim</button>
-				<button type="reset">Batal</button>
+				<button type="submit"><?= $modeEditSeminar ? "Simpan Perubahan" : "Kirim"; ?></button>
+				<?php if ($modeEditSeminar): ?>
+					<a class="tombol-ubah" href="index.php#seminar">Batal Ubah</a>
+				<?php else: ?>
+					<button type="reset">Batal</button>
+				<?php endif; ?>
 				<p class="form-feedback" data-form-feedback aria-live="polite"></p>
 			</form>
 
@@ -477,6 +604,18 @@ if ($hasilSeminar === false) {
 						<article class="submission-result" aria-live="polite">
 							<h3>Data Pendaftaran Seminar yang Dikirim (<?= $nomor + 1; ?>)</h3>
 
+							<!-- Ubah dan Hapus -->
+							<div class="aksi-data">
+								<a class="tombol-ubah" href="index.php?edit_seminar=<?= (int) $seminar["id"]; ?>#seminar">Ubah</a>
+
+								<form class="form-hapus" action="index.php" method="post"
+									data-nama="<?= bersihkan($seminar["mahasiswa"]); ?>">
+									<input type="hidden" name="aksi" value="hapus_seminar" />
+									<input type="hidden" name="id" value="<?= (int) $seminar["id"]; ?>" />
+									<button class="tombol-hapus" type="submit">Hapus</button>
+								</form>
+							</div>
+
 							<?php foreach ($labelMapSeminar as $key => $label): ?>
 								<p><strong><?= bersihkan($label); ?>:</strong> <?= bersihkan($seminar[$key]); ?></p>
 							<?php endforeach; ?>
@@ -494,6 +633,17 @@ if ($hasilSeminar === false) {
 	<footer>
 		<p>&copy; <?= date("Y") ?> <?php echo $namaMahasiswa; ?> [<?= $nim ?>]</p>
 	</footer>
+
+	<dialog id="dialogHapus" class="dialog-hapus" aria-labelledby="judulHapus">
+		<div class="dialog-ikon" aria-hidden="true">!</div>
+		<h2 id="judulHapus">Hapus data ini?</h2>
+		<p>Data atas nama <strong id="namaHapus"></strong> akan dihapus permanen dan tidak dapat dikembalikan.</p>
+		<div class="dialog-aksi">
+			<button type="button" class="dialog-batal" id="batalHapus">Batal</button>
+			<button type="button" class="dialog-yakin" id="yakinHapus">Ya, Hapus</button>
+		</div>
+	</dialog>
+
 	<script src="script.js"></script>
 </body>
 
