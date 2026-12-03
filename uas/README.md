@@ -10,3 +10,4 @@ Ujian Akhir Semester (UAS)
 4.  Membuat CREATE dan READ pada index.php.
 5.  Menambahkan Fitur UBAH dan HAPUS pada index.php.
 6.  Melakukan Uji Coba dan berhasil.
+7.  Export ulang File Database saya.
